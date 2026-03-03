@@ -1,0 +1,31 @@
+# Complete Example Schema
+# This demonstrates all supported field types including the new enum dropdown
+
+# === Text Fields ===
+full_name: str()
+bio: str(required=False)
+
+# === Numeric Fields ===
+age: int()
+rating: num()
+years_experience: int(required=False)
+
+# === Boolean Field ===
+is_active: bool()
+newsletter: bool(required=False)
+
+# === ENUM DROPDOWNS (NEW FEATURE) ===
+# String enums create dropdowns with text options
+employment_status: enum('employed', 'unemployed', 'student', 'retired')
+department: enum('engineering', 'sales', 'marketing', 'hr', 'finance')
+
+# Numeric enums create dropdowns with number options
+priority_level: enum(1, 2, 3, 4, 5)
+satisfaction_score: enum(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+
+# Optional enum with default placeholder
+preferred_contact: enum('email', 'phone', 'sms', required=False)
+
+# === List Fields ===
+skills: list(str(), required=False)
+favorite_numbers: list(int(), required=False)

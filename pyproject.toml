@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yamale-forms"
+version = "0.1.0"
+description = "A web server that generates forms from yamale schemas"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "yamale>=4.0.0",
+    "flask>=2.0.0",
+]
+
+[project.scripts]
+yamale-forms = "yamale_forms.cli:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+]

@@ -1,0 +1,23 @@
+# Example Yamale Schema for Testing
+# Copy and paste this into the web form to try it out
+
+# Basic text field
+name: str()
+
+# Integer field
+age: int()
+
+# Email field (as string)
+email: str()
+
+# Optional boolean field
+active: bool(required=False)
+
+# List of strings
+hobbies: list(str(), required=False)
+
+# Decimal number
+rating: num()
+
+# Optional integer
+score: int(required=False)

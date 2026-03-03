@@ -1,0 +1,19 @@
+# Example Schema with Enum Validators
+# Copy and paste this into the web form to try enum dropdowns
+
+# String enum - dropdown with text options
+status: enum('pending', 'approved', 'rejected')
+
+# Number enum - dropdown with numeric options
+priority: enum(1, 2, 3, 4, 5)
+
+# Optional enum
+category: enum('work', 'personal', 'urgent', required=False)
+
+# Mixed with other field types
+name: str()
+age: int()
+active: bool(required=False)
+
+# Enum for size selection
+size: enum('small', 'medium', 'large', 'extra-large')
