@@ -2,19 +2,20 @@
 import json
 from flask import Flask, render_template_string, request, jsonify
 import yamale
+import yamale.validators
 
 
-def parse_schema_field(field_name, field_type):
+def parse_schema_field(field_name, field_type: yamale.validators.Validator):
     """Parse a yamale schema field and return form field metadata."""
     field_info = {
         'name': field_name,
         'type': 'text',
-        'required': True,
+        'required': field_type.is_required,
         'is_list': False,
     }
     
     # Check if it's an Enum validator (has enums attribute)
-    if hasattr(field_type, 'enums'):
+    if isinstance(field_type, yamale.validators.Enum):
         field_info['type'] = 'select'
         # Extract enum values directly from the validator
         field_info['options'] = [str(val) for val in field_type.enums]
@@ -355,21 +356,85 @@ active: bool(required=False)">{{ default_schema }}</textarea>
                             ${optionsHtml}
                         </select>
                     `;
+                } else if (field.is_list) {
+                    // Render dynamic list entry boxes with required/optional logic
+                    let listEntriesHtml = '';
+                    if (field.required) {
+                        // Start with one entry, no remove button
+                        listEntriesHtml = `<div class="list-entry">
+                            <input type="${field.type}" name="${field.name}" required>
+                            <button type="button" class="add-list-entry" title="Add"><span>＋</span></button>
+                        </div>`;
+                    } else {
+                        // Start with no entries
+                        listEntriesHtml = '';
+                    }
+                    formGroup.innerHTML = `
+                        <label>${field.name} ${field.required ? '<span class="required">*</span>' : ''}</label>
+                        <div class="list-inputs" id="${field.name}-list">
+                            ${listEntriesHtml}
+                        </div>
+                        <div class="list-hint">Add or remove entries as needed</div>
+                    `;
                 } else {
                     const inputType = field.type;
                     const stepAttr = field.step ? `step="${field.step}"` : '';
-                    
                     formGroup.innerHTML = `
                         <label for="${field.name}">
                             ${field.name} ${field.required ? '<span class="required">*</span>' : ''}
                         </label>
                         <input type="${inputType}" id="${field.name}" name="${field.name}" 
                                ${field.required ? 'required' : ''} ${stepAttr}>
-                        ${field.is_list ? '<div class="list-hint">Enter comma-separated values for multiple items</div>' : ''}
                     `;
                 }
                 
                 formFields.appendChild(formGroup);
+                // Add dynamic list entry logic
+                if (field.is_list) {
+                    const listDiv = formGroup.querySelector('.list-inputs');
+                    listDiv.addEventListener('click', function(e) {
+                        if (e.target.classList.contains('add-list-entry') || e.target.closest('.add-list-entry')) {
+                            const entryDiv = document.createElement('div');
+                            entryDiv.className = 'list-entry';
+                            // For required lists, allow remove only if more than one entry
+                            if (field.required) {
+                                entryDiv.innerHTML = `<input type="${field.type}" name="${field.name}" required> <button type="button" class="remove-list-entry" title="Remove"><span>🗑️</span></button>`;
+                            } else {
+                                entryDiv.innerHTML = `<input type="${field.type}" name="${field.name}"> <button type="button" class="remove-list-entry" title="Remove"><span>🗑️</span></button>`;
+                            }
+                            listDiv.appendChild(entryDiv);
+                            updateListEntryButtons();
+                        } else if (e.target.classList.contains('remove-list-entry') || e.target.closest('.remove-list-entry')) {
+                            const entry = e.target.closest('.list-entry');
+                            if (entry) entry.remove();
+                            updateListEntryButtons();
+                        }
+                    });
+                    // For optional lists, allow user to add first entry
+                    if (!field.required) {
+                        const addBtn = document.createElement('button');
+                        addBtn.type = 'button';
+                        addBtn.className = 'add-list-entry';
+                        addBtn.title = 'Add';
+                        addBtn.innerHTML = '<span>＋</span>';
+                        listDiv.appendChild(addBtn);
+                    }
+                    // Helper to update remove button visibility
+                    function updateListEntryButtons() {
+                        const entries = Array.from(listDiv.querySelectorAll('.list-entry'));
+                        entries.forEach((entry, idx) => {
+                            const removeBtn = entry.querySelector('.remove-list-entry');
+                            if (field.required) {
+                                // Only allow remove if more than one entry
+                                if (removeBtn) removeBtn.style.display = entries.length > 1 ? '' : 'none';
+                            } else {
+                                // Always allow remove for optional lists
+                                if (removeBtn) removeBtn.style.display = '';
+                            }
+                        });
+                    }
+                    updateListEntryButtons();
+                }
             });
         }
         
@@ -380,35 +445,29 @@ active: bool(required=False)">{{ default_schema }}</textarea>
             const data = {};
             
             currentSchema.forEach(field => {
-                const value = formData.get(field.name);
-                
                 if (field.type === 'checkbox') {
                     data[field.name] = document.getElementById(field.name).checked;
                 } else if (field.type === 'select') {
-                    // For enum/select fields, use the value as-is (string)
-                    // Try to parse as number if it looks like a number
+                    const value = formData.get(field.name);
                     if (value && !isNaN(value) && value.trim() !== '') {
                         data[field.name] = value.includes('.') ? parseFloat(value) : parseInt(value);
                     } else {
                         data[field.name] = value || (field.required ? '' : null);
                     }
+                } else if (field.is_list) {
+                    // Collect all list entry values
+                    const entries = Array.from(document.querySelectorAll(`#${field.name}-list input[name='${field.name}']`));
+                    data[field.name] = entries.map(entry => entry.value).filter(v => v !== '');
                 } else if (field.type === 'number') {
+                    const value = formData.get(field.name);
                     if (value) {
                         data[field.name] = field.step === '1' ? parseInt(value) : parseFloat(value);
-                        if (field.is_list) {
-                            data[field.name] = value.split(',').map(v => 
-                                field.step === '1' ? parseInt(v.trim()) : parseFloat(v.trim())
-                            );
-                        }
                     } else if (!field.required) {
                         data[field.name] = null;
                     }
                 } else {
-                    if (field.is_list && value) {
-                        data[field.name] = value.split(',').map(v => v.trim());
-                    } else {
-                        data[field.name] = value || (field.required ? '' : null);
-                    }
+                    const value = formData.get(field.name);
+                    data[field.name] = value || (field.required ? '' : null);
                 }
             });
             
